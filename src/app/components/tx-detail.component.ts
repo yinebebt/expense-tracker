@@ -11,7 +11,7 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { close } from 'ionicons/icons';
-import { formatMinor } from '../models/money';
+import { formatSigned } from '../models/money';
 import { CATEGORIES, Category, CATEGORY_LABELS, isManual } from '../models/transaction.model';
 import { formatAccount } from '../parsing/accounts';
 import { knownSenders } from '../parsing/sms-parser';
@@ -194,8 +194,7 @@ export class TxDetailComponent implements OnInit {
   protected readonly amount = computed(() => {
     const t = this.tx();
     if (!t || t.amountMinor === null) return '—';
-    const text = formatMinor(t.amountMinor, t.currency);
-    return t.type === 'debit' ? `−${text}` : t.type === 'credit' ? `+${text}` : text;
+    return formatSigned(t.type, t.amountMinor, t.currency);
   });
 
   constructor() {

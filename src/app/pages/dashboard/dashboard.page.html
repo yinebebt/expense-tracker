@@ -95,14 +95,29 @@
               <h2>{{ dayTitle() ?? (pickedDay() | date: 'EEEE') }}</h2>
               <span class="when">{{ pickedDay() | date: 'd MMMM' }}</span>
             </header>
+            <div class="spent">Spent</div>
             <div class="figure hero">
               {{ money(pickedTotal()) }}
             </div>
+            @if (pickedReceived()) {
+              <button
+                type="button"
+                class="received"
+                [attr.aria-pressed]="showingIncome()"
+                (click)="toggleIncome()"
+              >
+                Received {{ money(pickedReceived()) }}
+                <ion-icon
+                  [name]="showingIncome() ? 'chevron-down-outline' : 'chevron-forward-outline'"
+                />
+              </button>
+            }
             <app-week-chart
               class="inset"
               [days]="week().days"
               [today]="s().today.start"
               [selected]="pickedIndex()"
+              [masked]="amountHidden()"
               (selectedChange)="pickDay($event)"
             >
               <span class="week-nav">
@@ -131,12 +146,18 @@
                 </button>
               </span>
             </app-week-chart>
-            <ion-list class="rows" [attr.aria-label]="'Spent on ' + (pickedDay() | date: 'EEEE')">
-              @for (t of pickedSpent(); track t.id) {
+            <ion-list
+              class="rows"
+              [attr.aria-label]="
+                (showingIncome() ? 'Received on ' : 'Spent on ') + (pickedDay() | date: 'EEEE')
+              "
+            >
+              @for (t of listed(); track t.id) {
                 <app-tx-item
                   [tx]="t"
                   dateFormat="HH:mm"
                   [clickable]="true"
+                  [masked]="amountHidden()"
                   (picked)="txDetail.open($event)"
                 />
               } @empty {
@@ -166,7 +187,7 @@
                       <p>{{ b.manual ? 'Typed in' : 'From SMS' }} · {{ b.at | date: 'd MMM' }}</p>
                     </ion-label>
                     <ion-note slot="end" class="balance">
-                      {{ amountHidden() ? '****' : fmt(b.balanceMinor) }}
+                      {{ amountHidden() ? MASK : fmt(b.balanceMinor) }}
                     </ion-note>
                   </ion-item>
                 }

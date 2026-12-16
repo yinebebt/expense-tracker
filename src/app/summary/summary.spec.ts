@@ -1,5 +1,13 @@
 import { Transaction } from '../models/transaction.model';
-import { dayRange, monthRange, spentIn, summarize, weekRange, weekSummary } from './summary';
+import {
+  countedIn,
+  dayRange,
+  flowTotals,
+  monthRange,
+  summarize,
+  weekRange,
+  weekSummary,
+} from './summary';
 
 let n = 0;
 const tx = (at: Date, amountMinor: number, p: Partial<Transaction> = {}): Transaction => ({
@@ -110,10 +118,20 @@ describe('summarize', () => {
   });
 
   it('lists the debits behind a day’s total', () => {
-    const today = spentIn(txs, dayRange(NOW));
+    const today = countedIn(txs, 'debit', dayRange(NOW));
     expect(today.map((t) => t.amountMinor)).toEqual([15000, 5000]);
     expect(today.reduce((sum, t) => sum + t.amountMinor!, 0)).toBe(week.days[3].spentMinor);
-    expect(spentIn(txs, dayRange(new Date(2026, 9, 20)))).toEqual([]); // only income and transfers
+  });
+
+  it('lists a day’s income without transfers', () => {
+    const tuesday = dayRange(new Date(2026, 9, 20)); // only income and transfers
+    expect(countedIn(txs, 'debit', tuesday)).toEqual([]);
+    expect(countedIn(txs, 'credit', tuesday).map((t) => t.amountMinor)).toEqual([500000]);
+  });
+
+  it('keeps money out and in apart, skipping transfers and unknown rows', () => {
+    expect(flowTotals(txs)).toEqual({ spent: 227600, received: 500000 });
+    expect(flowTotals([])).toEqual({ spent: 0, received: 0 });
   });
 
   it('reports money moved between own accounts once per move', () => {

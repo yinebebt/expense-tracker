@@ -52,10 +52,31 @@ ion-segment-content {
   }
 }
 
+.spent,
 .received {
   padding: 0 16px;
   font-size: 0.85rem;
   color: var(--viz-muted);
+}
+
+.spent {
+  padding-top: 6px;
+}
+
+// On the Expenses page it switches the list to the day's income.
+button.received {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+
+  &[aria-pressed='true'] {
+    color: var(--ion-color-primary);
+    font-weight: 600;
+  }
 }
 
 .inset {

@@ -1,4 +1,4 @@
-import { Category, Transaction } from '../models/transaction.model';
+import { Category, Flow, Transaction } from '../models/transaction.model';
 
 /** Local calendar range; `end` is exclusive. */
 export interface DateRange {
@@ -16,17 +16,21 @@ export interface DayTotal {
   spentMinor: number;
 }
 
+export interface FlowTotals {
+  spent: number;
+  received: number;
+}
+
 export type WeekSummary = DateRange & { spent: number; days: DayTotal[] };
 
 export interface DashboardSummary {
   today: DateRange;
-  month: DateRange & {
-    spent: number;
-    received: number;
-    byCategory: CategoryTotal[];
-    /** Money moved between the user's own accounts; never counted as spent or received. */
-    moved: { amountMinor: number; count: number };
-  };
+  month: DateRange &
+    FlowTotals & {
+      byCategory: CategoryTotal[];
+      /** Money moved between the user's own accounts; never counted as spent or received. */
+      moved: { amountMinor: number; count: number };
+    };
 }
 
 export function dayRange(now: Date): DateRange {
@@ -56,28 +60,33 @@ export function isCounted(t: Transaction): boolean {
 const inRange = (t: Transaction, r: DateRange) =>
   t.occurredAt >= r.start.getTime() && t.occurredAt < r.end.getTime();
 
-export function total(txs: Transaction[], type: 'debit' | 'credit', r: DateRange): number {
-  return txs.reduce(
-    (sum, t) => (t.type === type && isCounted(t) && inRange(t, r) ? sum + t.amountMinor! : sum),
-    0,
-  );
+/** Counted money out and in across `txs`. */
+export function flowTotals(txs: Transaction[]): FlowTotals {
+  const totals: FlowTotals = { spent: 0, received: 0 };
+  for (const t of txs) {
+    if (isCounted(t)) totals[t.type === 'debit' ? 'spent' : 'received'] += t.amountMinor!;
+  }
+  return totals;
+}
+
+/** The rows of one flow that count in a range, in the order given. */
+export function countedIn(txs: Transaction[], type: Flow, r: DateRange): Transaction[] {
+  return txs.filter((t) => t.type === type && isCounted(t) && inRange(t, r));
+}
+
+export function total(txs: Transaction[], type: Flow, r: DateRange): number {
+  return countedIn(txs, type, r).reduce((sum, t) => sum + t.amountMinor!, 0);
 }
 
 export function spendingByCategory(txs: Transaction[], r: DateRange): CategoryTotal[] {
   const totals = new Map<Category, number>();
-  for (const t of txs) {
-    if (t.type !== 'debit' || !isCounted(t) || !inRange(t, r)) continue;
+  for (const t of countedIn(txs, 'debit', r)) {
     const c = t.category ?? 'other';
     totals.set(c, (totals.get(c) ?? 0) + t.amountMinor!);
   }
   return [...totals]
     .map(([category, amountMinor]) => ({ category, amountMinor }))
     .sort((a, b) => b.amountMinor - a.amountMinor);
-}
-
-/** The debits that make up `total(txs, 'debit', r)`, in the order given. */
-export function spentIn(txs: Transaction[], r: DateRange): Transaction[] {
-  return txs.filter((t) => t.type === 'debit' && isCounted(t) && inRange(t, r));
 }
 
 /** Spending per day across a range, one entry per local calendar day. */
@@ -128,8 +137,7 @@ export function summarize(txs: Transaction[], now = new Date()): DashboardSummar
     today: dayRange(now),
     month: {
       ...month,
-      spent: total(txs, 'debit', month),
-      received: total(txs, 'credit', month),
+      ...flowTotals(txs.filter((t) => inRange(t, month))),
       byCategory: spendingByCategory(txs, month),
       moved: movedBetweenAccounts(txs, month),
     },

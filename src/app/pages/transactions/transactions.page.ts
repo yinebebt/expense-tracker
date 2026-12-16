@@ -21,6 +21,7 @@ import {
   IonSearchbar,
   IonSelect,
   IonSelectOption,
+  IonText,
   IonTitle,
   IonToolbar,
   RefresherCustomEvent,
@@ -29,12 +30,12 @@ import { addIcons } from 'ionicons';
 import { add, settingsOutline } from 'ionicons/icons';
 import { TxItemComponent } from '../../components/tx-item.component';
 import { DAY, localDateValue } from '../../models/dates';
-import { formatMinor } from '../../models/money';
-import { CATEGORY_LABELS, Transaction } from '../../models/transaction.model';
+import { formatMinor, formatSigned } from '../../models/money';
+import { CATEGORY_LABELS, Flow, Transaction } from '../../models/transaction.model';
 import { TxDetailService } from '../../services/tx-detail.service';
 import { SmsSyncService } from '../../services/sms-sync.service';
 import { TransactionService } from '../../services/transaction.service';
-import { DateRange, isCounted, monthRange, weekRange } from '../../summary/summary';
+import { DateRange, flowTotals, FlowTotals, monthRange, weekRange } from '../../summary/summary';
 
 type Period = 'all' | 'week' | 'month' | 'last-month' | 'custom';
 
@@ -70,8 +71,7 @@ const shortDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric',
 interface DayGroup {
   day: number;
   items: Transaction[];
-  /** Counted debits only, so it matches the dashboard. */
-  spentMinor: number;
+  totals: FlowTotals;
 }
 
 @Component({
@@ -96,6 +96,7 @@ interface DayGroup {
     IonItemDivider,
     IonLabel,
     IonNote,
+    IonText,
     IonProgressBar,
     IonRefresher,
     IonRefresherContent,
@@ -199,9 +200,16 @@ interface DayGroup {
             <ion-item-group>
               <ion-item-divider sticky>
                 <ion-label>{{ dayLabel(g.day) }}</ion-label>
-                @if (g.spentMinor) {
-                  <ion-note slot="end" class="day-total">{{ fmt(g.spentMinor) }}</ion-note>
-                }
+                <ion-note slot="end" class="day-total">
+                  @if (g.totals.received) {
+                    <ion-text color="success">{{
+                      signed('credit', g.totals.received, '')
+                    }}</ion-text>
+                  }
+                  @if (g.totals.spent) {
+                    <span>{{ signed('debit', g.totals.spent, '') }}</span>
+                  }
+                </ion-note>
               </ion-item-divider>
               @for (t of g.items; track t.id) {
                 <app-tx-item
@@ -274,8 +282,11 @@ interface DayGroup {
       font-weight: 600;
     }
     .day-total {
-      padding-inline-end: 16px;
+      display: flex;
+      flex-shrink: 0;
+      gap: 12px;
       color: var(--ion-text-color);
+      font-size: 0.85rem;
       font-variant-numeric: tabular-nums;
     }
   `,
@@ -291,8 +302,9 @@ export class TransactionsPage {
   /** "Pick dates" bounds as date-input values; either can be empty. */
   protected readonly from = signal('');
   protected readonly to = signal('');
-  protected readonly flow = signal<'debit' | 'credit' | null>(null);
+  protected readonly flow = signal<Flow | null>(null);
   protected readonly fmt = formatMinor;
+  protected readonly signed = formatSigned;
   protected readonly dayLabel = dayLabel;
 
   protected readonly filtering = computed(
@@ -347,32 +359,23 @@ export class TransactionsPage {
 
   protected readonly groups = computed<DayGroup[]>(() => {
     const flow = this.flow();
-    const groups: DayGroup[] = [];
+    const groups: Omit<DayGroup, 'totals'>[] = [];
     for (const t of this.matched()) {
       if (flow && t.type !== flow) continue;
       const d = new Date(t.occurredAt);
       const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-      const spent = t.type === 'debit' && isCounted(t) ? t.amountMinor! : 0;
       const last = groups.at(-1);
-      if (last?.day === day) {
-        last.items.push(t);
-        last.spentMinor += spent;
-      } else groups.push({ day, items: [t], spentMinor: spent });
+      if (last?.day === day) last.items.push(t);
+      else groups.push({ day, items: [t] });
     }
-    return groups;
+    return groups.map((g) => ({ ...g, totals: flowTotals(g.items) }));
   });
 
   /** What search and period match, counted the way the dashboard counts. */
-  protected readonly totals = computed(() => {
-    let spent = 0;
-    let received = 0;
-    for (const t of this.matched()) {
-      if (!isCounted(t)) continue;
-      if (t.type === 'debit') spent += t.amountMinor!;
-      else if (t.type === 'credit') received += t.amountMinor!;
-    }
-    return { count: this.matched().length, spent, received };
-  });
+  protected readonly totals = computed(() => ({
+    count: this.matched().length,
+    ...flowTotals(this.matched()),
+  }));
 
   constructor() {
     addIcons({ add, settingsOutline });
@@ -399,7 +402,7 @@ export class TransactionsPage {
     this.period.set(p);
   }
 
-  protected toggleFlow(f: 'debit' | 'credit'): void {
+  protected toggleFlow(f: Flow): void {
     this.flow.set(this.flow() === f ? null : f);
   }
 

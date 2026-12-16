@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, input, model } from '@angular/core';
-import { formatMinor } from '../models/money';
+import { formatMinor, MASK } from '../models/money';
 import { DayTotal } from '../summary/summary';
 
 // SVG geometry in viewBox units; the SVG scales to the container width.
@@ -45,7 +45,7 @@ function columnPath(x: number, top: number): string {
           class="band"
           tabindex="0"
           role="button"
-          [attr.aria-label]="(b.day | date: 'EEEE') + ', ' + fmt(b.minor)"
+          [attr.aria-label]="(b.day | date: 'EEEE') + ', ' + (masked() ? MASK : fmt(b.minor))"
           [attr.aria-pressed]="b.i === selected()"
           (click)="select(b.i)"
           (keydown.enter)="select(b.i)"
@@ -121,11 +121,14 @@ function columnPath(x: number, top: number): string {
 export class WeekChartComponent {
   readonly days = input.required<DayTotal[]>();
   readonly today = input(new Date());
+  /** Hides the amounts; the bars stay. */
+  readonly masked = input(false);
 
   protected readonly W = W;
   protected readonly H = H;
   protected readonly BASE = BASE;
   protected readonly BAND = BAND;
+  protected readonly MASK = MASK;
   protected readonly fmt = formatMinor;
   /** Index into `days`, or null when no day is picked. */
   readonly selected = model<number | null>(null);
@@ -150,7 +153,8 @@ export class WeekChartComponent {
       const h = max ? Math.max(3, (d.spentMinor / max) * (BASE - TOP)) : 0;
       const top = d.spentMinor > 0 ? BASE - h : null;
       // Label only the tallest day and the selected one; the readout above carries the rest.
-      const labelled = d.spentMinor > 0 && (i === maxIndex || i === this.selected());
+      const labelled =
+        !this.masked() && d.spentMinor > 0 && (i === maxIndex || i === this.selected());
       return {
         i,
         day: d.day,

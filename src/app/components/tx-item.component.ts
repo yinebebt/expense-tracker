@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { IonItem, IonLabel, IonNote } from '@ionic/angular';
-import { formatMinor } from '../models/money';
+import { formatSigned, MASK } from '../models/money';
 import { CATEGORY_LABELS, Transaction, txTitle } from '../models/transaction.model';
 import { formatAccount } from '../parsing/accounts';
 
@@ -46,6 +46,8 @@ import { formatAccount } from '../parsing/accounts';
 export class TxItemComponent {
   readonly tx = input.required<Transaction>();
   readonly clickable = input(false);
+  /** Hides the amount. */
+  readonly masked = input(false);
   /** 'HH:mm' where the list is already one day. */
   readonly dateFormat = input('EEE d MMM, HH:mm');
   readonly picked = output<Transaction>();
@@ -63,9 +65,8 @@ export class TxItemComponent {
 
   protected readonly amount = computed(() => {
     const t = this.tx();
-    if (t.amountMinor === null) return '—';
-    const text = formatMinor(t.amountMinor, t.currency);
-    return t.type === 'debit' ? `−${text}` : t.type === 'credit' ? `+${text}` : text;
+    if (this.masked()) return MASK;
+    return t.amountMinor === null ? '—' : formatSigned(t.type, t.amountMinor, t.currency);
   });
 
   protected readonly color = computed(() => {

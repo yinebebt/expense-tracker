@@ -1,4 +1,6 @@
-export type TxType = 'debit' | 'credit' | 'unknown';
+/** Money out or money in. */
+export type Flow = 'debit' | 'credit';
+export type TxType = Flow | 'unknown';
 
 export const CATEGORIES = [
   'food',

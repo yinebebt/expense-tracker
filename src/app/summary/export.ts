@@ -34,7 +34,7 @@ export function toCsv(txs: Transaction[]): string {
         `${pad(d.getHours())}:${pad(d.getMinutes())}`,
         t.type === 'debit' ? 'out' : t.type === 'credit' ? 'in' : 'unknown',
         // Plain number, no thousands separator, so spreadsheets read it as a number.
-        t.amountMinor === null ? '' : formatMinor(t.amountMinor, '').trim().replace(/,/g, ''),
+        t.amountMinor === null ? '' : formatMinor(t.amountMinor, '').replace(/,/g, ''),
         t.currency,
         t.merchant ?? '',
         t.category ? CATEGORY_LABELS[t.category] : '',

@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   IonButton,
@@ -28,6 +28,7 @@ import { addIcons } from 'ionicons';
 import {
   alertCircleOutline,
   chevronBackOutline,
+  chevronDownOutline,
   chevronForwardOutline,
   eyeOffOutline,
   eyeOutline,
@@ -38,12 +39,12 @@ import { CategoryBarComponent } from '../../components/category-bar.component';
 import { TxItemComponent } from '../../components/tx-item.component';
 import { WeekChartComponent } from '../../components/week-chart.component';
 import { DAY } from '../../models/dates';
-import { formatMinor } from '../../models/money';
+import { formatMinor, MASK } from '../../models/money';
 import { Category, CATEGORY_LABELS } from '../../models/transaction.model';
 import { TxDetailService } from '../../services/tx-detail.service';
 import { SmsSyncService } from '../../services/sms-sync.service';
 import { TransactionService } from '../../services/transaction.service';
-import { dayRange, spentIn, weekRange, weekSummary } from '../../summary/summary';
+import { countedIn, dayRange, total, weekRange, weekSummary } from '../../summary/summary';
 
 const HIDE_AMOUNT_KEY = 'dashboard.hideAmount';
 
@@ -113,8 +114,23 @@ export class DashboardPage {
     this.week().days.findIndex((d) => d.day.getTime() === this.pickedDay().getTime()),
   );
   protected readonly pickedTotal = computed(() => this.week().days[this.pickedIndex()].spentMinor);
-  protected readonly pickedSpent = computed(() =>
-    spentIn(this.txService.transactions(), dayRange(this.pickedDay())),
+  protected readonly pickedReceived = computed(() =>
+    total(this.txService.transactions(), 'credit', dayRange(this.pickedDay())),
+  );
+  /** Whether the list shows the day's income instead of its spending. A new day resets it. */
+  private readonly incomeWanted = linkedSignal({
+    source: computed(() => this.pickedDay().getTime()),
+    computation: () => false,
+  });
+  protected readonly showingIncome = computed(
+    () => this.incomeWanted() && this.pickedReceived() > 0,
+  );
+  protected readonly listed = computed(() =>
+    countedIn(
+      this.txService.transactions(),
+      this.showingIncome() ? 'credit' : 'debit',
+      dayRange(this.pickedDay()),
+    ),
   );
   /** Days from the picked day to today; negative for later days this week. */
   private readonly daysAgo = computed(() =>
@@ -145,11 +161,12 @@ export class DashboardPage {
   /** Pages scrolled away from the top, where pull-to-refresh has to stay off. */
   protected readonly scrolledDown = signal<Partial<Record<View, boolean>>>({});
 
+  protected readonly MASK = MASK;
   protected readonly fmt = formatMinor;
   /** Masks the amounts on all three pages, e.g. when someone else can see the screen. Remembered on this phone. */
   protected readonly amountHidden = signal(readFlag(HIDE_AMOUNT_KEY));
   protected readonly money = (minor: number) =>
-    this.amountHidden() ? 'ETB ****' : formatMinor(minor);
+    this.amountHidden() ? `ETB ${MASK}` : formatMinor(minor);
 
   constructor() {
     addIcons({
@@ -159,12 +176,17 @@ export class DashboardPage {
       eyeOutline,
       eyeOffOutline,
       chevronBackOutline,
+      chevronDownOutline,
       chevronForwardOutline,
     });
   }
 
   protected pickDay(i: number | null): void {
     this.picked.set(i === null ? null : this.week().days[i].day);
+  }
+
+  protected toggleIncome(): void {
+    this.incomeWanted.set(!this.showingIncome());
   }
 
   /** Same weekday a week back or ahead; a day past today becomes today. */

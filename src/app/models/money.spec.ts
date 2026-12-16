@@ -1,4 +1,4 @@
-import { formatMinor, parseAmountMinor } from './money';
+import { formatMinor, formatSigned, parseAmountMinor } from './money';
 
 describe('money', () => {
   it('parses amounts into minor units without float error', () => {
@@ -17,5 +17,12 @@ describe('money', () => {
     expect(formatMinor(125000)).toBe('ETB 1,250.00');
     expect(formatMinor(5)).toBe('ETB 0.05');
     expect(formatMinor(-1999)).toBe('-ETB 19.99');
+    expect(formatMinor(125000, '')).toBe('1,250.00');
+  });
+
+  it('signs amounts by direction', () => {
+    expect(formatSigned('debit', 125000)).toBe('−ETB 1,250.00');
+    expect(formatSigned('credit', 125000, '')).toBe('+1,250.00');
+    expect(formatSigned('unknown', 125000)).toBe('ETB 1,250.00');
   });
 });

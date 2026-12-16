@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { formatMinor } from '../models/money';
+import { formatMinor, MASK } from '../models/money';
 import { CATEGORIES, Category, CATEGORY_LABELS } from '../models/transaction.model';
 import { CategoryTotal } from '../summary/summary';
 
@@ -39,7 +39,7 @@ const COLOR: Record<Category, string> = {
             <span class="swatch" [style.background]="color(s.category)"></span>
             <span class="name">{{ label(s.category) }}</span>
             <span class="pct">{{ pct(s.amountMinor) }}%</span>
-            <span class="amt">{{ masked() ? '****' : fmt(s.amountMinor) }}</span>
+            <span class="amt">{{ masked() ? MASK : fmt(s.amountMinor) }}</span>
           </button>
         </li>
       }
@@ -102,6 +102,7 @@ export class CategoryBarComponent {
   readonly masked = input(false);
   readonly picked = output<Category>();
 
+  protected readonly MASK = MASK;
   protected readonly fmt = formatMinor;
   protected readonly label = (c: Category) => CATEGORY_LABELS[c];
   protected readonly color = (c: Category) => COLOR[c];

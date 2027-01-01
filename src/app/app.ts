@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular';
+import { SavedAccountsService } from './services/saved-accounts.service';
 import { SmsSyncService } from './services/sms-sync.service';
 import { TransactionService } from './services/transaction.service';
 
@@ -10,6 +11,7 @@ import { TransactionService } from './services/transaction.service';
 })
 export class App {
   private readonly txService = inject(TransactionService);
+  private readonly savedAccounts = inject(SavedAccountsService);
   private readonly smsSync = inject(SmsSyncService);
 
   constructor() {
@@ -18,6 +20,7 @@ export class App {
 
   private async init(): Promise<void> {
     await this.txService.load();
+    await this.savedAccounts.load();
     await this.smsSync.start();
   }
 }

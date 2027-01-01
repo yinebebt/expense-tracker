@@ -63,17 +63,28 @@ ion-segment-content {
   padding-top: 6px;
 }
 
-// On the Expenses page it switches the list to the day's income.
-button.received {
+// Under the week chart: lists the day's expenses or its income.
+.switch {
   display: flex;
-  align-items: center;
   gap: 4px;
-  min-height: 32px;
-  border: 0;
-  background: none;
-  font-family: inherit;
+  margin: 12px 16px 8px;
+  padding: 3px;
+  border: 1px solid var(--viz-baseline);
+  border-radius: 12px;
 
-  &[aria-pressed='true'] {
+  button {
+    flex: 1;
+    min-height: 40px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--viz-muted);
+    font: inherit;
+    font-size: 0.9rem;
+  }
+
+  button[aria-pressed='true'] {
+    background: rgba(var(--ion-color-primary-rgb), 0.14);
     color: var(--ion-color-primary);
     font-weight: 600;
   }
@@ -84,8 +95,8 @@ button.received {
   padding: 12px 16px 4px;
 }
 
-// Previous and next week around the chart caption. Arrows, not swipe: swiping switches pages.
-.week-nav {
+// Previous and next around the week chart's caption and the Summary's month. Arrows, not swipe: swiping switches pages.
+.period-nav {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -142,4 +153,57 @@ button.received {
   color: var(--ion-color-primary);
   font: inherit;
   font-size: 0.9rem;
+}
+
+.links {
+  display: flex;
+  gap: 24px;
+}
+
+// A name with its numbers under it. Tapping a number edits it; the icon copies it.
+.saved {
+  margin-inline-start: 16px;
+  padding: 10px 0 4px;
+  border-bottom: 1px solid var(--viz-baseline);
+
+  h3 {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: var(--viz-muted);
+  }
+}
+
+.saved-row {
+  display: flex;
+  align-items: center;
+
+  button {
+    border: 0;
+    background: none;
+    font-family: inherit;
+  }
+}
+
+.saved-number {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  text-align: start;
+  color: var(--ion-text-color);
+  font-size: 1rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.saved-copy {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 52px;
+  height: 44px;
+  color: var(--ion-color-primary);
+  font-size: 1.25rem;
 }

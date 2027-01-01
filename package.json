@@ -1,7 +1,7 @@
 {
   "name": "expense-tracker",
-  "version": "0.2.3",
-  "versionCode": 9,
+  "version": "0.2.4",
+  "versionCode": 10,
   "license": "MIT",
   "scripts": {
     "ng": "ng",

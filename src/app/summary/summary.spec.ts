@@ -4,7 +4,7 @@ import {
   dayRange,
   flowTotals,
   monthRange,
-  summarize,
+  monthSummary,
   weekRange,
   weekSummary,
 } from './summary';
@@ -66,7 +66,7 @@ describe('date ranges', () => {
   });
 });
 
-describe('summarize', () => {
+describe('monthSummary and weekSummary', () => {
   const txs = [
     tx(new Date(2026, 9, 22, 8, 0), 15000, { category: 'food' }), // today
     tx(new Date(2026, 9, 22, 0, 0), 5000, { category: 'transport' }), // today, at midnight
@@ -79,26 +79,26 @@ describe('summarize', () => {
     tx(new Date(2026, 9, 20, 9, 1), 200000, { type: 'credit', category: 'transfers' }), // and in
     tx(new Date(2026, 9, 22, 9, 0), 4500, { type: 'unknown', category: null, needsReview: true }),
   ];
-  const s = summarize(txs, NOW);
+  const month = monthSummary(txs, NOW);
   const week = weekSummary(txs, NOW);
 
   it('totals the week and the month from debits only', () => {
     expect(week.spent).toBe(50000);
-    expect(s.month.spent).toBe(149900);
+    expect(month.spent).toBe(149900);
   });
 
   it('counts credits as received, not spent', () => {
-    expect(s.month.received).toBe(500000);
+    expect(month.received).toBe(500000);
   });
 
   it('excludes own-account transfers and unknown rows', () => {
     expect(week.spent).toBe(50000);
-    expect(s.month.byCategory.find((c) => c.category === 'transfers')).toBeUndefined();
+    expect(month.byCategory.find((c) => c.category === 'transfers')).toBeUndefined();
   });
 
   it('ranks categories by this month’s spending', () => {
-    expect(s.month.byCategory[0]).toEqual({ category: 'shopping', amountMinor: 99900 });
-    expect(s.month.byCategory.map((c) => c.category)).toEqual([
+    expect(month.byCategory[0]).toEqual({ category: 'shopping', amountMinor: 99900 });
+    expect(month.byCategory.map((c) => c.category)).toEqual([
       'shopping',
       'food',
       'bills',
@@ -115,6 +115,13 @@ describe('summarize', () => {
     const last = weekSummary(txs, new Date(2026, 9, 15));
     expect(last.start).toEqual(new Date(2026, 9, 12));
     expect(last.days.map((d) => d.spentMinor)).toEqual([0, 0, 0, 0, 0, 0, 99900]);
+  });
+
+  it('summarizes an earlier month from any day in it', () => {
+    const last = monthSummary(txs, new Date(2026, 8, 3));
+    expect(last.start).toEqual(new Date(2026, 8, 1));
+    expect(last.spent).toBe(77700);
+    expect(last.byCategory).toEqual([{ category: 'shopping', amountMinor: 77700 }]);
   });
 
   it('lists the debits behind a day’s total', () => {
@@ -135,14 +142,14 @@ describe('summarize', () => {
   });
 
   it('reports money moved between own accounts once per move', () => {
-    expect(s.month.moved).toEqual({ amountMinor: 200000, count: 1 });
+    expect(month.moved).toEqual({ amountMinor: 200000, count: 1 });
   });
 
   it('handles no transactions', () => {
-    const empty = summarize([], NOW);
-    expect(empty.month.spent).toBe(0);
-    expect(empty.month.byCategory).toEqual([]);
+    const empty = monthSummary([], NOW);
+    expect(empty.spent).toBe(0);
+    expect(empty.byCategory).toEqual([]);
     expect(weekSummary([], NOW).days).toHaveLength(7);
-    expect(empty.month.moved).toEqual({ amountMinor: 0, count: 0 });
+    expect(empty.moved).toEqual({ amountMinor: 0, count: 0 });
   });
 });

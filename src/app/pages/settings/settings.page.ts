@@ -121,7 +121,7 @@ export class SettingsPage {
     const window = since === null ? `last ${IMPORT_WINDOW_DAYS} days` : `from ${localDateValue(since)}`;
     const alert = await this.alerts.create({
       header: 'Delete all transactions?',
-      message: `Hand-added ones are gone for good. SMS ones return on the next check (${window}); categories and balances stay.`,
+      message: `Hand-added ones are gone for good. SMS ones return on the next check (${window}); categories, balances and saved accounts stay.`,
       buttons: [
         { text: 'Cancel', role: 'cancel' },
         { text: 'Delete', role: 'destructive', handler: () => this.clear() },

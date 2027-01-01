@@ -1,5 +1,5 @@
-import { DatePipe } from '@angular/common';
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   IonButton,
@@ -23,13 +23,14 @@ import {
   IonTitle,
   IonToolbar,
   RefresherCustomEvent,
+  ToastController,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
   alertCircleOutline,
   chevronBackOutline,
-  chevronDownOutline,
   chevronForwardOutline,
+  copyOutline,
   eyeOffOutline,
   eyeOutline,
   settingsOutline,
@@ -38,17 +39,27 @@ import {
 import { CategoryBarComponent } from '../../components/category-bar.component';
 import { TxItemComponent } from '../../components/tx-item.component';
 import { WeekChartComponent } from '../../components/week-chart.component';
-import { DAY } from '../../models/dates';
+import { copyText } from '../../models/clipboard';
+import { DAY, localDateValue } from '../../models/dates';
 import { formatMinor, MASK } from '../../models/money';
+import { formatList, SavedAccount } from '../../models/saved-account';
 import { Category, CATEGORY_LABELS } from '../../models/transaction.model';
+import { SavedAccountsService } from '../../services/saved-accounts.service';
 import { TxDetailService } from '../../services/tx-detail.service';
 import { SmsSyncService } from '../../services/sms-sync.service';
 import { TransactionService } from '../../services/transaction.service';
-import { countedIn, dayRange, total, weekRange, weekSummary } from '../../summary/summary';
+import {
+  countedIn,
+  dayRange,
+  monthSummary,
+  total,
+  weekRange,
+  weekSummary,
+} from '../../summary/summary';
 
 const HIDE_AMOUNT_KEY = 'dashboard.hideAmount';
 
-type View = 'expenses' | 'accounts' | 'summary';
+type View = 'week' | 'accounts' | 'summary';
 
 function readFlag(key: string): boolean {
   try {
@@ -62,6 +73,7 @@ function readFlag(key: string): boolean {
   selector: 'app-dashboard',
   imports: [
     DatePipe,
+    NgTemplateOutlet,
     RouterLink,
     IonRouterLink,
     IonHeader,
@@ -94,8 +106,10 @@ export class DashboardPage {
   private readonly router = inject(Router);
   protected readonly sync = inject(SmsSyncService);
   protected readonly txDetail = inject(TxDetailService);
+  protected readonly saved = inject(SavedAccountsService);
+  private readonly toasts = inject(ToastController);
 
-  protected readonly s = this.txService.summary;
+  protected readonly today = this.txService.today.asReadonly();
   protected readonly hasData = computed(() => this.txService.transactions().length > 0);
   protected readonly reviewCount = computed(
     () => this.txService.transactions().filter((t) => t.needsReview).length,
@@ -106,7 +120,7 @@ export class DashboardPage {
   );
   /** The day picked in the week chart, at local midnight; null means today. The chart shows its week. */
   protected readonly picked = signal<Date | null>(null);
-  protected readonly pickedDay = computed(() => this.picked() ?? this.s().today.start);
+  protected readonly pickedDay = computed(() => this.picked() ?? this.today().start);
   protected readonly week = computed(() =>
     weekSummary(this.txService.transactions(), this.pickedDay()),
   );
@@ -117,14 +131,8 @@ export class DashboardPage {
   protected readonly pickedReceived = computed(() =>
     total(this.txService.transactions(), 'credit', dayRange(this.pickedDay())),
   );
-  /** Whether the list shows the day's income instead of its spending. A new day resets it. */
-  private readonly incomeWanted = linkedSignal({
-    source: computed(() => this.pickedDay().getTime()),
-    computation: () => false,
-  });
-  protected readonly showingIncome = computed(
-    () => this.incomeWanted() && this.pickedReceived() > 0,
-  );
+  /** Whether the list shows the day's income instead of its spending. Kept when the day changes. */
+  protected readonly showingIncome = signal(false);
   protected readonly listed = computed(() =>
     countedIn(
       this.txService.transactions(),
@@ -134,7 +142,7 @@ export class DashboardPage {
   );
   /** Days from the picked day to today; negative for later days this week. */
   private readonly daysAgo = computed(() =>
-    Math.round((this.s().today.start.getTime() - this.pickedDay().getTime()) / DAY),
+    Math.round((this.today().start.getTime() - this.pickedDay().getTime()) / DAY),
   );
   /** "Today" or "Yesterday"; other days show their name. */
   protected readonly dayTitle = computed(() =>
@@ -143,11 +151,11 @@ export class DashboardPage {
   protected readonly upcoming = computed(() => this.daysAgo() < 0);
 
   protected readonly isThisWeek = computed(
-    () => this.week().end.getTime() > this.s().today.start.getTime(),
+    () => this.week().end.getTime() > this.today().start.getTime(),
   );
   /** "This week" or "Last week"; older weeks show their dates. */
   protected readonly weekTitle = computed(() => {
-    const thisMonday = weekRange(this.s().today.start).start.getTime();
+    const thisMonday = weekRange(this.today().start).start.getTime();
     const weeksAgo = Math.round((thisMonday - this.week().start.getTime()) / (7 * DAY));
     return weeksAgo === 0 ? 'This week' : weeksAgo === 1 ? 'Last week' : null;
   });
@@ -156,8 +164,26 @@ export class DashboardPage {
     this.txService.transactions().some((t) => t.occurredAt < this.week().start.getTime()),
   );
 
+  /** Months back from the current one on the Summary page; 0 is this month. */
+  protected readonly monthsBack = signal(0);
+  protected readonly month = computed(() => {
+    const t = this.today().start;
+    return monthSummary(
+      this.txService.transactions(),
+      new Date(t.getFullYear(), t.getMonth() - this.monthsBack(), 1),
+    );
+  });
+  /** "December", with the year when it isn't this one. */
+  protected readonly monthFormat = computed(() =>
+    this.month().start.getFullYear() === this.today().start.getFullYear() ? 'MMMM' : 'MMMM y',
+  );
+  /** Going back stops at the month of the oldest transaction. */
+  protected readonly hasEarlierMonth = computed(() =>
+    this.txService.transactions().some((t) => t.occurredAt < this.month().start.getTime()),
+  );
+
   /** The page shown; swiping or tapping the segment changes it. */
-  protected readonly view = signal<View>('expenses');
+  protected readonly view = signal<View>('week');
   /** Pages scrolled away from the top, where pull-to-refresh has to stay off. */
   protected readonly scrolledDown = signal<Partial<Record<View, boolean>>>({});
 
@@ -168,6 +194,10 @@ export class DashboardPage {
   protected readonly money = (minor: number) =>
     this.amountHidden() ? `ETB ${MASK}` : formatMinor(minor);
 
+  /** The eye toggle leaves only the last four digits; copying still takes the whole number. */
+  protected readonly savedNumber = (number: string) =>
+    this.amountHidden() ? `•••• ${number.slice(-4)}` : number;
+
   constructor() {
     addIcons({
       settingsOutline,
@@ -176,8 +206,8 @@ export class DashboardPage {
       eyeOutline,
       eyeOffOutline,
       chevronBackOutline,
-      chevronDownOutline,
       chevronForwardOutline,
+      copyOutline,
     });
   }
 
@@ -185,21 +215,35 @@ export class DashboardPage {
     this.picked.set(i === null ? null : this.week().days[i].day);
   }
 
-  protected toggleIncome(): void {
-    this.incomeWanted.set(!this.showingIncome());
-  }
-
   /** Same weekday a week back or ahead; a day past today becomes today. */
   protected shiftWeek(weeks: number): void {
     const d = this.pickedDay();
     const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * weeks);
-    this.picked.set(next.getTime() >= this.s().today.start.getTime() ? null : next);
+    this.picked.set(next.getTime() >= this.today().start.getTime() ? null : next);
   }
 
   protected showCategory(c: Category): void {
     void this.router.navigate(['/tabs/transactions'], {
-      queryParams: { q: CATEGORY_LABELS[c], period: 'month' },
+      queryParams: {
+        q: CATEGORY_LABELS[c],
+        from: localDateValue(this.month().start.getTime()),
+        to: localDateValue(this.month().end.getTime() - 1),
+      },
     });
+  }
+
+  protected copySaved(a: SavedAccount): Promise<void> {
+    return this.copy(a.number, `${a.label} number copied`);
+  }
+
+  protected copyAllSaved(): Promise<void> {
+    return this.copy(formatList(this.saved.accounts()), 'All saved accounts copied');
+  }
+
+  private async copy(text: string, done: string): Promise<void> {
+    const message = (await copyText(text)) ? done : 'Copy failed';
+    const toast = await this.toasts.create({ message, duration: 1500 });
+    await toast.present();
   }
 
   protected onPanelScroll(view: View, event: Event): void {

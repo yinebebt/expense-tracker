@@ -379,7 +379,7 @@ export class TransactionsPage {
 
   constructor() {
     addIcons({ add, settingsOutline });
-    // Payees and the Dashboard link here with ?q=<text>, and ?period=month for this month's
+    // Payees and the Dashboard link here with ?q=<text>, and ?from=&to= dates for a month's
     // categories. A link replaces whatever filters were set.
     inject(ActivatedRoute)
       .queryParamMap.pipe(takeUntilDestroyed())
@@ -387,7 +387,9 @@ export class TransactionsPage {
         const q = params.get('q');
         if (q === null) return;
         this.query.set(q);
-        this.period.set(params.get('period') === 'month' ? 'month' : 'all');
+        this.from.set(params.get('from') ?? '');
+        this.to.set(params.get('to') ?? '');
+        this.period.set(params.has('from') ? 'custom' : 'all');
         this.flow.set(null);
       });
   }

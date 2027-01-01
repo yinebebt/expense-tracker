@@ -2,7 +2,7 @@
   <ion-toolbar>
     <ion-title>Dashboard</ion-title>
     <ion-buttons slot="end">
-      @if (hasData()) {
+      @if (hasData() || saved.accounts().length) {
         <ion-button
           [attr.aria-label]="amountHidden() ? 'Show amounts' : 'Hide amounts'"
           [attr.aria-pressed]="amountHidden()"
@@ -19,8 +19,8 @@
   @if (hasData()) {
     <ion-toolbar>
       <ion-segment [value]="view()" (ionChange)="view.set($any($event).detail.value)">
-        <ion-segment-button value="expenses" contentId="expenses">
-          <ion-label>Expenses</ion-label>
+        <ion-segment-button value="week" contentId="week">
+          <ion-label>Week</ion-label>
         </ion-segment-button>
         <ion-segment-button value="accounts" contentId="accounts">
           <ion-label>Accounts</ion-label>
@@ -87,9 +87,12 @@
           }
         }
       </div>
+      @if (saved.accounts().length) {
+        <ng-container [ngTemplateOutlet]="savedAccounts" />
+      }
     } @else {
       <ion-segment-view>
-        <ion-segment-content id="expenses" (scroll)="onPanelScroll('expenses', $event)">
+        <ion-segment-content id="week" (scroll)="onPanelScroll('week', $event)">
           <section class="period">
             <header class="period-head">
               <h2>{{ dayTitle() ?? (pickedDay() | date: 'EEEE') }}</h2>
@@ -99,28 +102,16 @@
             <div class="figure hero">
               {{ money(pickedTotal()) }}
             </div>
-            @if (pickedReceived()) {
-              <button
-                type="button"
-                class="received"
-                [attr.aria-pressed]="showingIncome()"
-                (click)="toggleIncome()"
-              >
-                Received {{ money(pickedReceived()) }}
-                <ion-icon
-                  [name]="showingIncome() ? 'chevron-down-outline' : 'chevron-forward-outline'"
-                />
-              </button>
-            }
+            <div class="received">Received {{ money(pickedReceived()) }}</div>
             <app-week-chart
               class="inset"
               [days]="week().days"
-              [today]="s().today.start"
+              [today]="today().start"
               [selected]="pickedIndex()"
               [masked]="amountHidden()"
               (selectedChange)="pickDay($event)"
             >
-              <span class="week-nav">
+              <span class="period-nav">
                 <button
                   type="button"
                   aria-label="Previous week"
@@ -146,6 +137,22 @@
                 </button>
               </span>
             </app-week-chart>
+            <div class="switch" role="group" aria-label="Transactions to list">
+              <button
+                type="button"
+                [attr.aria-pressed]="!showingIncome()"
+                (click)="showingIncome.set(false)"
+              >
+                Expenses
+              </button>
+              <button
+                type="button"
+                [attr.aria-pressed]="showingIncome()"
+                (click)="showingIncome.set(true)"
+              >
+                Income
+              </button>
+            </div>
             <ion-list
               class="rows"
               [attr.aria-label]="
@@ -162,7 +169,13 @@
                 />
               } @empty {
                 <p class="muted">
-                  {{ upcoming() ? 'Nothing yet.' : 'Nothing spent this day.' }}
+                  {{
+                    upcoming()
+                      ? 'Nothing yet.'
+                      : showingIncome()
+                        ? 'Nothing received this day.'
+                        : 'Nothing spent this day.'
+                  }}
                 </p>
               }
             </ion-list>
@@ -201,38 +214,62 @@
               </button>
             </div>
           </section>
+
+          <ng-container [ngTemplateOutlet]="savedAccounts" />
         </ion-segment-content>
 
         <ion-segment-content id="summary" (scroll)="onPanelScroll('summary', $event)">
           <section class="period">
             <header class="period-head">
-              <h2>{{ s().month.start | date: 'MMMM' }}</h2>
-              <span class="when">so far</span>
+              <span class="period-nav">
+                <button
+                  type="button"
+                  aria-label="Previous month"
+                  [disabled]="!hasEarlierMonth()"
+                  (click)="monthsBack.set(monthsBack() + 1)"
+                >
+                  <ion-icon name="chevron-back-outline" />
+                </button>
+                <h2>{{ month().start | date: monthFormat() }}</h2>
+                <button
+                  type="button"
+                  aria-label="Next month"
+                  [disabled]="!monthsBack()"
+                  (click)="monthsBack.set(monthsBack() - 1)"
+                >
+                  <ion-icon name="chevron-forward-outline" />
+                </button>
+              </span>
+              @if (!monthsBack()) {
+                <span class="when">so far</span>
+              }
             </header>
-            <div class="figure hero">{{ money(s().month.spent) }}</div>
-            @if (s().month.received) {
-              <div class="received">Received {{ money(s().month.received) }}</div>
+            <div class="figure hero">{{ money(month().spent) }}</div>
+            @if (month().received) {
+              <div class="received">Received {{ money(month().received) }}</div>
             }
             <div class="inset">
-              @if (s().month.byCategory.length) {
+              @if (month().byCategory.length) {
                 <app-category-bar
-                  [items]="s().month.byCategory"
+                  [items]="month().byCategory"
                   [masked]="amountHidden()"
                   (picked)="showCategory($event)"
                 />
               } @else {
-                <p class="muted">No spending this month yet.</p>
+                <p class="muted">
+                  {{ monthsBack() ? 'No spending this month.' : 'No spending this month yet.' }}
+                </p>
               }
             </div>
-            @if (s().month.moved.count) {
+            @if (month().moved.count) {
               <ion-list class="rows" lines="none">
                 <ion-item [button]="true" [detail]="true" (click)="showCategory('transfers')">
                   <ion-icon slot="start" name="swap-horizontal-outline" color="medium" />
                   <ion-label class="ion-text-wrap">
                     Moved between your accounts
                     <p>
-                      {{ money(s().month.moved.amountMinor) }} · {{ s().month.moved.count }}
-                      {{ s().month.moved.count === 1 ? 'move' : 'moves' }} · not counted
+                      {{ money(month().moved.amountMinor) }} · {{ month().moved.count }}
+                      {{ month().moved.count === 1 ? 'move' : 'moves' }} · not counted
                     </p>
                   </ion-label>
                 </ion-item>
@@ -261,3 +298,51 @@
     }
   </div>
 </ion-content>
+
+<ng-template #savedAccounts>
+  <section class="period">
+    <header class="period-head">
+      <h2>Saved accounts</h2>
+      @if (saved.accounts().length) {
+        <button type="button" class="link" (click)="copyAllSaved()">Copy all</button>
+      }
+    </header>
+    @if (saved.accounts().length) {
+      <ion-list class="rows">
+        @for (g of saved.groups(); track g.label) {
+          <div class="saved">
+            <h3>{{ g.label }}</h3>
+            @for (a of g.accounts; track a.id) {
+              <div class="saved-row">
+                <button
+                  type="button"
+                  class="saved-number"
+                  [attr.aria-label]="'Edit ' + g.label + ' ' + savedNumber(a.number)"
+                  (click)="txDetail.editSavedAccount(a)"
+                >
+                  {{ savedNumber(a.number) }}
+                </button>
+                <button
+                  type="button"
+                  class="saved-copy"
+                  [attr.aria-label]="'Copy ' + g.label + ' ' + savedNumber(a.number)"
+                  (click)="copySaved(a)"
+                >
+                  <ion-icon name="copy-outline" />
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </ion-list>
+    } @else {
+      <p class="muted inset">Keep your own and family account numbers here to copy.</p>
+    }
+    <div class="inset links">
+      <button type="button" class="link" (click)="txDetail.editSavedAccount()">Add a number</button>
+      <button type="button" class="link" (click)="txDetail.pasteSavedAccounts()">
+        Paste a list
+      </button>
+    </div>
+  </section>
+</ng-template>

@@ -655,6 +655,118 @@ export const FIXTURES: Fixture[] = [
     },
   },
   {
+    name: 'telebirr Amharic sent',
+    sms: sms(
+      'telebirr',
+      new Date(2026, 11, 1, 10, 0, 0),
+      'ውድAbebe ወደ Sara Kebede(2519****0000) 300.00 ብር በ 01/12/2026 10:00:00 ልከዋል። የሂሳብ እንቅስቃሴ ቁጥርዎ DL10ABCD1E ነዉ። የአገልግሎት ክፍያው 1.74 ብር ፤ የአገልግሎት ክፍያው 15% VAT 0.26 ብር ነዉ። አሁን ያለዎት ቀሪ ሂሳብ 2,500.00 ብር ነው።',
+    ),
+    expect: {
+      source: 'telebirr',
+      type: 'debit',
+      amountMinor: 30000,
+      merchant: 'Sara Kebede',
+      reference: 'DL10ABCD1E',
+      category: 'other',
+      balanceMinor: 250000,
+    },
+  },
+  {
+    name: 'telebirr Amharic received',
+    sms: sms(
+      'telebirr',
+      new Date(2026, 11, 1, 11, 0, 0),
+      'ውድ Abebe ከ Sara Kebede(2519****0000) 1,300.00 ብር በ 01/12/2026 11:00:00 ተቀብለዋል፡፡ የሂሳብ እንቅስቃሴ ቁጥርዎ DL10ABCD2F ነዉ፡፡ አሁን ያለዎት ቀሪ ሂሳብ 3,800.00 ብር ነዉ፡፡',
+    ),
+    expect: {
+      source: 'telebirr',
+      type: 'credit',
+      amountMinor: 130000,
+      merchant: 'Sara Kebede',
+      reference: 'DL10ABCD2F',
+      category: 'income',
+      balanceMinor: 380000,
+    },
+  },
+  {
+    name: 'telebirr Amharic sent to a bank account',
+    sms: sms(
+      'telebirr',
+      new Date(2026, 11, 1, 12, 0, 0),
+      'ውድ Abebe ከቴሌ ብር አካውንትዎ 251900000000 ለ Dashen Bank SC አካውንት ቁጥር 5000000000000 1,000.00 ብር በቀን 01/12/2026 12:00:00 በተሳካ ሁኔታ አስተላልፈዋል፡፡ የቴሌብር ሂሳብ እንቅስቃሴ ቁጥርዎ DL10ABCD3G እና የባንክ ሂሳብ እንቅስቃሴ ቁጥርዎ 100TEST0000 ነው፡፡ ያለዎት ቀሪ ሂሳብ 2,794.00 ብር ነው፡፡',
+    ),
+    expect: {
+      source: 'telebirr',
+      type: 'debit',
+      amountMinor: 100000,
+      merchant: 'Dashen Bank SC',
+      reference: 'DL10ABCD3G',
+      category: 'transfers',
+      balanceMinor: 279400,
+    },
+  },
+  {
+    name: 'telebirr Amharic received from a bank',
+    sms: sms(
+      'telebirr',
+      new Date(2026, 11, 1, 13, 0, 0),
+      'ውድ Abebe በግብይት ቁጥር DL10ABCD4H በ2026-12-01 13:00:00, 2,000.00 ብር ከ Commercial Bank of Ethiopia ወደ ቴሌብር አካውንትዎ 251900000000 - Abebe Kebede Alemu ተላልፏል፡፡ አሁን ያሎት ቀሪ ሂሳብ 4,794.00 ብር ነው፡፡',
+    ),
+    expect: {
+      source: 'telebirr',
+      type: 'credit',
+      amountMinor: 200000,
+      merchant: 'Commercial Bank of Ethiopia',
+      reference: 'DL10ABCD4H',
+      category: 'transfers',
+      balanceMinor: 479400,
+    },
+  },
+  {
+    name: 'telebirr Amharic airtime top-up',
+    sms: sms(
+      'telebirr',
+      new Date(2026, 11, 1, 14, 0, 0),
+      'ውድ Abebe የ 25.00 ብር  አየር ሰዓት ለ 900000000 በ 01/12/2026 14:00:00 ሞልተዋል፡፡ የሂሳብ እንቅስቃሴ ቁጥርዎ DL10ABCD5J ነው፡፡ አሁን ያለዎት ቀሪ ሂሳብ 4,769.00 ብር ነው።',
+    ),
+    expect: {
+      source: 'telebirr',
+      type: 'debit',
+      amountMinor: 2500,
+      merchant: 'Ethio telecom',
+      reference: 'DL10ABCD5J',
+      category: 'bills',
+      balanceMinor: 476900,
+    },
+  },
+  {
+    name: 'telebirr Amharic airtime received notice',
+    sms: sms(
+      'telebirr',
+      new Date(2026, 11, 1, 15, 0, 0),
+      'ውድ ደንበኛ የ 25.00 ብር አየር ሰዓት ከ251900000000 በ 01/12/2026 14:00:00 ተሞልቶሎታል፡፡ የሂሳብ እንቅስቃሴ ቁጥርዎ DL10ABCD5J ነው፡፡',
+    ),
+    expect: { ignored: 'promo' },
+  },
+  {
+    name: 'telebirr Amharic credit used',
+    sms: sms(
+      'telebirr',
+      new Date(2026, 11, 1, 16, 0, 0),
+      'ውድ Abebe ኢትዮቴል ክሬዲት በመጠቀም ግብይትዎ በተሳካ ሁኔታ ተጠናቋል። በዚህ ግብይት ብር 5.00 በክሬዲት የተጠቀሙ ሲሆን የአገልግሎት ክፍያው ብር 0.50 ነው።',
+    ),
+    expect: { ignored: 'promo' },
+  },
+  {
+    name: 'telebirr Amharic credit repaid',
+    sms: sms(
+      'telebirr',
+      new Date(2026, 11, 1, 17, 0, 0),
+      'ውድ Abebe ካለብዎ ጠቅላላ ክረዲት 5.50 ብር በ ቀን 2026-12-01 15:00:00 በተሳካ ሁኔታ ከፍለዋል፡፡ አሁን ያለብዎ ያልተከፈለ የክሬዲት መጠን 0.00 ብር ነው፡፡',
+    ),
+    expect: { ignored: 'promo' },
+  },
+  {
     name: 'unknown sender',
     sms: sms(
       '+251911000000',

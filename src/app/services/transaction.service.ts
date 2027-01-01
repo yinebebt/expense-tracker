@@ -16,7 +16,7 @@ import {
 } from '../parsing/transfers';
 import { accountBalances, accountNames } from '../summary/balances';
 import { groupByPayee, payeeKey, payeeRuleCategory } from '../summary/payees';
-import { summarize } from '../summary/summary';
+import { dayRange } from '../summary/summary';
 import { DatabaseService } from './database.service';
 
 export interface ImportResult {
@@ -34,7 +34,8 @@ export class TransactionService {
 
   /** Newest first. */
   readonly transactions = this.all.asReadonly();
-  readonly summary = computed(() => summarize(this.all()));
+  /** Set at each load, so it rolls over after midnight. */
+  readonly today = signal(dayRange(new Date()));
   readonly payees = computed(() => groupByPayee(this.all()));
   readonly balances = computed(() => accountBalances(this.all(), this.manualBalances()));
   /** Cash first, then every account with transactions or a balance, busiest first. */
@@ -61,6 +62,7 @@ export class TransactionService {
     ]);
     this.rules = rules;
     this.manualBalances.set(balances);
+    this.today.set(dayRange(new Date()));
     this.all.set(txs);
   }
 

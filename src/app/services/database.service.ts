@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { Capacitor } from '@capacitor/core';
+import { SavedAccount } from '../models/saved-account';
 import { Category, Transaction, TxType } from '../models/transaction.model';
 
 const DB_NAME = 'expenses';
@@ -40,6 +41,11 @@ CREATE TABLE IF NOT EXISTS account_balances (
   balance_minor INTEGER NOT NULL,
   at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS saved_accounts (
+  id TEXT PRIMARY KEY NOT NULL,
+  label TEXT NOT NULL,
+  number TEXT NOT NULL
+);
 `;
 
 /** Column order of toRow() and INSERT_SQL. */
@@ -78,7 +84,7 @@ ON CONFLICT (dedup_key) DO UPDATE SET
   account = excluded.account,
   counter_account = excluded.counter_account`;
 
-const SUPERSEDED_REVIEW_SQL = `DELETE FROM transactions WHERE type = 'unknown' AND sms_id = ? AND source = ?`;
+const SUPERSEDED_REVIEW_SQL = `DELETE FROM transactions WHERE type = 'unknown' AND sms_id = ? AND source = ? AND dedup_key <> ?`;
 
 export function toRow(t: Transaction): unknown[] {
   return [
@@ -172,17 +178,20 @@ export class DatabaseService {
   }
 
   /**
-   * Upserts rows and returns how many the table grew by. A row the parser now understands
-   * replaces the review row stored earlier for the same SMS: the type is part of the dedup
-   * key, so without this a re-read would keep both.
+   * Upserts rows and returns how many the table grew by. A row whose dedup key changed, because
+   * the parser now reads its type or reference, replaces the review row stored earlier for the
+   * same SMS; without this a re-read would keep both.
    */
   async insertMany(txs: Transaction[]): Promise<number> {
     if (!txs.length) return 0;
     const db = await this.conn();
     const before = await this.count(db);
     const superseded = txs
-      .filter((t) => t.type !== 'unknown' && t.smsId)
-      .map((t) => ({ statement: SUPERSEDED_REVIEW_SQL, values: [t.smsId, t.source] }));
+      .filter((t) => t.smsId)
+      .map((t) => ({
+        statement: SUPERSEDED_REVIEW_SQL,
+        values: [t.smsId, t.source, t.dedupKey],
+      }));
     await db.executeSet(
       [...superseded, ...txs.map((t) => ({ statement: INSERT_SQL, values: toRow(t) }))],
       true,
@@ -275,6 +284,38 @@ export class DatabaseService {
        ON CONFLICT (source) DO UPDATE SET balance_minor = excluded.balance_minor, at = excluded.at`,
       [source, balanceMinor, at],
     );
+    await this.persist();
+  }
+
+  /** Account numbers kept for copying, in the order they were added. */
+  async savedAccounts(): Promise<SavedAccount[]> {
+    const db = await this.conn();
+    const res = await db.query('SELECT id, label, number FROM saved_accounts ORDER BY rowid');
+    return (res.values ?? []).map((r) => ({
+      id: r.id,
+      label: r.label,
+      number: r.number,
+    }));
+  }
+
+  /** Adds accounts, or updates those whose id is already saved. */
+  async saveAccounts(accounts: SavedAccount[]): Promise<void> {
+    if (!accounts.length) return;
+    const db = await this.conn();
+    await db.executeSet(
+      accounts.map((a) => ({
+        statement: `INSERT INTO saved_accounts (id, label, number) VALUES (?, ?, ?)
+          ON CONFLICT (id) DO UPDATE SET label = excluded.label, number = excluded.number`,
+        values: [a.id, a.label, a.number],
+      })),
+      true,
+    );
+    await this.persist();
+  }
+
+  async deleteSavedAccount(id: string): Promise<void> {
+    const db = await this.conn();
+    await db.run('DELETE FROM saved_accounts WHERE id = ?', [id]);
     await this.persist();
   }
 

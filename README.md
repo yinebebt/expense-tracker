@@ -27,6 +27,7 @@ Releases are built and published by a [GitHub Actions workflow](.github/workflow
 - **Not counted:** messages the parser can't read go to review, and moves between your own accounts are shown separately. Ads are dropped.
 - **Payees:** a category set on a payee applies to all their transactions and to new ones.
 - **Balances:** each account's latest balance comes from its SMS ("current balance is …") or is typed in. A bank with more than one account shows one balance per account.
+- **Saved accounts:** your own and family account numbers, typed or pasted in and copied with one tap (Dashboard → Accounts). They exist only on the phone, so use **Copy all** to keep a list you can paste back after a reinstall.
 
 ## Development
 

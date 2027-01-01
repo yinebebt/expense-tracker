@@ -11,6 +11,7 @@ import {
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { close } from 'ionicons/icons';
+import { copyText } from '../models/clipboard';
 import { formatSigned } from '../models/money';
 import { CATEGORIES, Category, CATEGORY_LABELS, isManual } from '../models/transaction.model';
 import { formatAccount } from '../parsing/accounts';
@@ -255,18 +256,7 @@ export class TxDetailComponent implements OnInit {
   protected async copy(): Promise<void> {
     const text = this.message();
     if (!text) return;
-    let ok = true;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Older WebViews: fall back to a hidden textarea.
-      const el = document.createElement('textarea');
-      el.value = text;
-      document.body.appendChild(el);
-      el.select();
-      ok = document.execCommand('copy');
-      el.remove();
-    }
+    const ok = await copyText(text);
     const toast = await this.toasts.create({
       message: ok ? 'Copied — strip names and numbers first.' : 'Copy failed',
       duration: 3000,

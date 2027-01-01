@@ -23,15 +23,12 @@ export interface FlowTotals {
 
 export type WeekSummary = DateRange & { spent: number; days: DayTotal[] };
 
-export interface DashboardSummary {
-  today: DateRange;
-  month: DateRange &
-    FlowTotals & {
-      byCategory: CategoryTotal[];
-      /** Money moved between the user's own accounts; never counted as spent or received. */
-      moved: { amountMinor: number; count: number };
-    };
-}
+export type MonthSummary = DateRange &
+  FlowTotals & {
+    byCategory: CategoryTotal[];
+    /** Money moved between the user's own accounts; never counted as spent or received. */
+    moved: { amountMinor: number; count: number };
+  };
 
 export function dayRange(now: Date): DateRange {
   const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
@@ -131,15 +128,13 @@ export function movedBetweenAccounts(
   return { amountMinor: Math.max(out.debit, out.credit), count: Math.max(out.debits, out.credits) };
 }
 
-export function summarize(txs: Transaction[], now = new Date()): DashboardSummary {
-  const month = monthRange(now);
+/** The calendar month that holds `day`. */
+export function monthSummary(txs: Transaction[], day: Date): MonthSummary {
+  const r = monthRange(day);
   return {
-    today: dayRange(now),
-    month: {
-      ...month,
-      ...flowTotals(txs.filter((t) => inRange(t, month))),
-      byCategory: spendingByCategory(txs, month),
-      moved: movedBetweenAccounts(txs, month),
-    },
+    ...r,
+    ...flowTotals(txs.filter((t) => inRange(t, r))),
+    byCategory: spendingByCategory(txs, r),
+    moved: movedBetweenAccounts(txs, r),
   };
 }

@@ -123,10 +123,11 @@ export const SHARED_PATTERNS: TxPattern[] = [
 
 /**
  * Reference numbers: "Ref No FT…", "Ref: …", "transaction number is …", "Transaction ID …",
- * receipt links "?id=…", "?trx=…" or ".../FT…", and M-PESA's Amharic "መለያ ቁጥር …" (transaction ID).
+ * receipt links "?id=…", "?trx=…" or ".../FT…", and Amharic "መለያ ቁጥር …" (M-PESA),
+ * "እንቅስቃሴ ቁጥርዎ …" and "ግብይት ቁጥር …" (telebirr).
  */
 export const REFERENCE =
-  /(?:\bRef(?:erence)?\b\.?\s*(?:No\.?|Number|#)?|\btransaction (?:number|ID)|\bTxn ?ID|[?&](?:id|trx)=|\/(?=FT\d)|መለያ ቁጥር)\s*(?:is\s+)?[:.]?\s*(?<ref>(?=[A-Z]*\d)[A-Z0-9]{6,})/i;
+  /(?:\bRef(?:erence)?\b\.?\s*(?:No\.?|Number|#)?|\btransaction (?:number|ID)|\bTxn ?ID|[?&](?:id|trx)=|\/(?=FT\d)|መለያ ቁጥር|እንቅስቃሴ ቁጥርዎ|ግብይት ቁጥር)\s*(?:is\s+)?[:.]?\s*(?<ref>(?=[A-Z]*\d)[A-Z0-9]{6,})/i;
 
 const bank = (source: string, ...senders: string[]): SourceRule => ({ source, senders });
 
@@ -173,6 +174,38 @@ export const SOURCES: SourceRule[] = [
         // "You have paid ETB 50.00 for package Weekly Internet Package … purchase made for 09…"
         type: 'debit',
         match: re(String.raw`\bpaid\s+` + AMOUNT + String.raw`\s+for package\b`),
+        merchant: 'Ethio telecom',
+        category: 'bills',
+      },
+      // Amharic, used once the customer's telebirr language is Amharic.
+      {
+        // "ወደ Sample Name(2519****0000) 300.00 ብር በ … ልከዋል" = sent to.
+        type: 'debit',
+        match: re(String.raw`ወደ\s[^።፡]*?` + AMOUNT + String.raw`\s+በ\s[^።፡]*?ልከዋል`),
+        party: /ወደ\s+(?<party>[^(።፡]+?)\s*\(/,
+      },
+      {
+        // "ከ Sample Name(2519****0000) 300.00 ብር በ … ተቀብለዋል" = received from.
+        type: 'credit',
+        match: re(String.raw`\sከ\s[^።፡]*?` + AMOUNT + String.raw`\s+በ\s[^።፡]*?ተቀብለዋል`),
+        party: /\sከ\s+(?<party>[^(።፡]+?)\s*\(/,
+      },
+      {
+        // "ለ Sample Bank አካውንት ቁጥር 1000… 300.00 ብር በቀን … አስተላልፈዋል" = transferred to a bank account.
+        type: 'debit',
+        match: re(AMOUNT + String.raw`\s+በቀን\s[^።፡]*?አስተላልፈዋል`),
+        party: /\sለ\s+(?<party>[^።፡]+?)\s+አካውንት ቁጥር/,
+      },
+      {
+        // "300.00 ብር ከ Sample Bank ወደ ቴሌብር አካውንትዎ … ተላልፏል" = transferred in from a bank.
+        type: 'credit',
+        match: re(AMOUNT + String.raw`\s+ከ\s[^።፡]*?ወደ ቴሌብር አካውንትዎ[^።፡]*?ተላልፏል`),
+        party: /\sከ\s+(?<party>[^።፡]+?)\s+ወደ ቴሌብር/,
+      },
+      {
+        // "የ 25.00 ብር አየር ሰዓት ለ 9… ሞልተዋል" = topped up airtime.
+        type: 'debit',
+        match: re(AMOUNT + String.raw`\s+አየር ሰዓት ለ\s[^።፡]*?ሞልተዋል`),
         merchant: 'Ethio telecom',
         category: 'bills',
       },
@@ -226,7 +259,9 @@ export const PROMO = new RegExp(
     // Amharic: prize, win, discount, bonus, "up to birr" (ብር is rewritten to ETB first).
     String.raw`|ሽልማት|ያሸንፉ|ቅናሽ|ጉርሻ|እስከ ETB` +
     // M-PESA Errif (overdraft loan) reminders and limit notices; they move no money.
-    String.raw`|ዕርፍ|እርፍ|\bErrif\b`,
+    String.raw`|ዕርፍ|እርፍ|\bErrif\b` +
+    // telebirr: credit used or repaid, and airtime received. The purchase has its own SMS.
+    String.raw`|ኢትዮቴል ክሬዲት|ጠቅላላ ክረዲት|ተሞልቶሎታል`,
   'i',
 );
 
